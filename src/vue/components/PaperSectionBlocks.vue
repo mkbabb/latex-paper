@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, provide, useSlots, reactive } from "vue";
+import { inject, provide, useSlots, reactive, type FunctionalComponent } from "vue";
 import type {
     MathBlockData,
     PaperNestedBlock,
@@ -21,6 +21,21 @@ const effectiveSlots = parentSlots ?? ownSlots;
 provide(CONTENT_SLOTS, effectiveSlots);
 
 const ctx = inject(PAPER_CONTEXT)!;
+
+/**
+ * The outlet a consumer's `#figure` / `#callout` slot renders through. It is
+ * created once per instance, so its identity is stable across renders: a
+ * re-render PATCHES the slot's vnodes in place. The inline
+ * `:is="() => slot(...)"` it replaces was a new component type on every render,
+ * so every re-render of this component unmounted and remounted the consumer's
+ * figure DOM — a fresh `<img>` that paints blank until it decodes again (the
+ * /paper figures that flashed on scroll).
+ */
+const SlotOutlet: FunctionalComponent<{
+    name: "figure" | "callout";
+    props: Record<string, unknown>;
+}> = (outlet) => effectiveSlots[outlet.name]?.(outlet.props);
+SlotOutlet.props = ["name", "props"];
 
 const failedImages = reactive(new Set<string>());
 
@@ -86,9 +101,10 @@ function figureId(label?: string): string | undefined {
                     v-else-if="'figure' in nested"
                     :id="figureId(nested.figure.label)"
                 >
-                    <component
+                    <SlotOutlet
                         v-if="effectiveSlots.figure"
-                        :is="() => effectiveSlots.figure!({ figure: nested.figure, index: ni })"
+                        name="figure"
+                        :props="{ figure: nested.figure, index: ni }"
                     />
                     <div
                         v-else-if="failedImages.has(nested.figure.filename)"
@@ -126,9 +142,10 @@ function figureId(label?: string): string | undefined {
             v-else-if="'figure' in block"
             :id="figureId(block.figure.label)"
         >
-            <component
+            <SlotOutlet
                 v-if="effectiveSlots.figure"
-                :is="() => effectiveSlots.figure!({ figure: block.figure, index: bi })"
+                name="figure"
+                :props="{ figure: block.figure, index: bi }"
             />
             <div
                 v-else-if="failedImages.has(block.figure.filename)"
@@ -179,9 +196,10 @@ function figureId(label?: string): string | undefined {
                         v-else-if="'figure' in nested"
                         :id="figureId(nested.figure.label)"
                     >
-                        <component
+                        <SlotOutlet
                             v-if="effectiveSlots.figure"
-                            :is="() => effectiveSlots.figure!({ figure: nested.figure, index: ni })"
+                            name="figure"
+                            :props="{ figure: nested.figure, index: ni }"
                         />
                         <img
                             v-else
@@ -221,9 +239,10 @@ function figureId(label?: string): string | undefined {
     </template>
 
     <template v-if="section.callout">
-        <component
+        <SlotOutlet
             v-if="effectiveSlots.callout"
-            :is="() => effectiveSlots.callout!({ callout: section.callout!, section })"
+            name="callout"
+            :props="{ callout: section.callout, section }"
         />
         <div v-else class="paper-callout">
             <a :href="section.callout.link">{{ section.callout.text }}</a>

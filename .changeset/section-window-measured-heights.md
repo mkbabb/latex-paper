@@ -1,0 +1,5 @@
+---
+"@mkbabb/latex-paper": patch
+---
+
+`useVirtualSectionWindow` now keeps the page still when a section that is far from the screen mounts or unmounts, so you can give it a wide overscan in both directions. If you pair the window with `content-visibility: auto`, the browser doesn't lay out a section until it comes near the screen, and until then the section's height is only its placeholder. The window used to record that placeholder as the section's real height, and when the section later left the window the content beneath jumped by the difference, which was hundreds of pixels on a long paper. It now records a height only once the section has actually rendered, it keeps that height as a section leaves and comes back, and it gives each newly mounted section the height it already knows as its `contain-intrinsic-block-size`, so a section that the browser is still skipping takes up exactly the space the window planned for it. If you were thinking of widening the window above the screen so images coming back into view are decoded before you see them, this is what makes that safe.

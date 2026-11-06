@@ -31,6 +31,18 @@ export interface VirtualSectionWindowOptions<T extends FlatPaperSection = FlatPa
 
 const SESSION_HEIGHT_CACHE = new Map<string, number>();
 
+/**
+ * True while the browser skips a section's contents under
+ * `content-visibility: auto`, i.e. its size is a placeholder, not its own.
+ * The section's first child is checked because `checkVisibility` reports
+ * skipping by an ancestor. Where the API is missing, nothing is skipped.
+ */
+export function isSectionRenderSkipped(el: HTMLElement): boolean {
+    const child = el.firstElementChild;
+    if (!child || typeof child.checkVisibility !== "function") return false;
+    return !child.checkVisibility({ contentVisibilityAuto: true });
+}
+
 export function useVirtualSectionWindow<T extends FlatPaperSection>(
     options: VirtualSectionWindowOptions<T>,
 ) {
@@ -55,6 +67,18 @@ export function useVirtualSectionWindow<T extends FlatPaperSection>(
     let recalcRaf = 0;
     let warmTimer = 0;
     let containerResizeObserver: ResizeObserver | null = null;
+    // A section's contents can still change height after it mounts (images,
+    // math, a skipped section rendering for the first time).
+    const sectionResizeObserver =
+        typeof ResizeObserver === "undefined"
+            ? null
+            : new ResizeObserver((entries) => {
+                  for (const entry of entries) {
+                      const el = entry.target as HTMLElement;
+                      const id = el.dataset.paperWindowId;
+                      if (id) measureRendered(id, el);
+                  }
+              });
 
     function getViewportHeight(): number {
         return Math.max(
@@ -133,8 +157,46 @@ export function useVirtualSectionWindow<T extends FlatPaperSection>(
         scheduleRecalculate();
     }
 
+    /**
+     * Record a section's height only when the browser has actually laid its
+     * contents out. A section under `content-visibility: auto` that is still
+     * off screen is skipped, and its `offsetHeight` is only the
+     * `contain-intrinsic-size` placeholder; recording that would put the
+     * placeholder into the layout and the scroll would jump when the section
+     * later leaves the window.
+     */
+    function measureRendered(id: string, el: HTMLElement) {
+        if (elementMap.get(id) !== el || isSectionRenderSkipped(el)) return;
+        syncMeasuredHeight(id, el.offsetHeight);
+    }
+
+    /**
+     * Give a freshly mounted section the height the layout already holds for
+     * it, as its intrinsic block size. Until the browser renders it, a skipped
+     * section is exactly as tall as the window's spacer math says, so mounting
+     * it moves nothing. `auto` lets the browser's own remembered size take
+     * over once it has rendered.
+     */
+    function reserveKnownHeight(id: string, el: HTMLElement) {
+        const index = itemIndex.get(id);
+        const item = index == null ? undefined : items.value[index];
+        if (!item) return;
+        el.style.containIntrinsicBlockSize = `auto ${Math.max(1, Math.round(getHeight(item)))}px`;
+    }
+
+    function onVisibilityStateChange(event: Event) {
+        const el = event.currentTarget as HTMLElement;
+        const id = el.dataset.paperWindowId;
+        if (!id || (event as Event & { skipped?: boolean }).skipped) return;
+        requestAnimationFrame(() => measureRendered(id, el));
+    }
+
     function disconnectSection(id: string) {
+        const el = elementMap.get(id);
+        if (!el) return;
         elementMap.delete(id);
+        sectionResizeObserver?.unobserve(el);
+        el.removeEventListener("contentvisibilityautostatechange", onVisibilityStateChange);
     }
 
     function measureSection(id: string, el: HTMLElement | null) {
@@ -145,16 +207,17 @@ export function useVirtualSectionWindow<T extends FlatPaperSection>(
 
         const current = elementMap.get(id);
         if (current === el) {
-            syncMeasuredHeight(id, el.offsetHeight);
+            measureRendered(id, el);
             return;
         }
 
         disconnectSection(id);
         elementMap.set(id, el);
-        requestAnimationFrame(() => {
-            const target = elementMap.get(id);
-            if (target) syncMeasuredHeight(id, target.offsetHeight);
-        });
+        el.dataset.paperWindowId = id;
+        reserveKnownHeight(id, el);
+        el.addEventListener("contentvisibilityautostatechange", onVisibilityStateChange);
+        sectionResizeObserver?.observe(el);
+        requestAnimationFrame(() => measureRendered(id, el));
     }
 
     function ensureTargetWindow(id: string) {
@@ -236,7 +299,8 @@ export function useVirtualSectionWindow<T extends FlatPaperSection>(
         if (warmTimer) window.clearTimeout(warmTimer);
         currentContainer?.removeEventListener("scroll", handleScroll);
         containerResizeObserver?.disconnect();
-        elementMap.clear();
+        for (const id of [...elementMap.keys()]) disconnectSection(id);
+        sectionResizeObserver?.disconnect();
     });
 
     const visibleItems = computed(() => {

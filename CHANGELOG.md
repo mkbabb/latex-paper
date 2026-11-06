@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+### Patch Changes
+
+-   680f562: Figures no longer flicker while you scroll a paper. `PaperSectionBlocks` used to hand your `#figure` and `#callout` slots a brand-new wrapper component every time it re-rendered, so Vue threw away each figure's `<img>` and built a fresh one, and a fresh image shows as an empty box until the browser decodes it again. On a long paper that meant a couple of thousand images rebuilt over one scroll down and back, a couple of hundred of them while they were on screen. The wrapper is now made once for each section, so a re-render updates your figure in place and the image you were looking at stays put.
+-   e6c7736: `useVirtualSectionWindow` now keeps the page still when a section that is far from the screen mounts or unmounts, so you can give it a wide overscan in both directions. If you pair the window with `content-visibility: auto`, the browser doesn't lay out a section until it comes near the screen, and until then the section's height is only its placeholder. The window used to record that placeholder as the section's real height, and when the section later left the window the content beneath jumped by the difference, which on a long paper could be a thousand pixels or more. It now records a height only once the section has actually rendered, it keeps that height as a section leaves and comes back, and it gives each newly mounted section the height it already knows as its `contain-intrinsic-block-size`, so a section that the browser is still skipping takes up exactly the space the window planned for it. If you were thinking of widening the window above the screen so images coming back into view are decoded before you see them, this is what makes that safe.
+
 ## 0.3.0
 
 ### Minor Changes

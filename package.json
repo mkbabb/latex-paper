@@ -1,6 +1,10 @@
 {
     "name": "@mkbabb/latex-paper",
     "version": "0.3.1",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/mkbabb/latex-paper.git"
+    },
     "type": "module",
     "exports": {
         ".": {

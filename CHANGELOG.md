@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+### Patch Changes
+
+-   The package now names its repository, and npm shows where each release was built. Nothing in the code changed.
+
 ## 0.3.1
 
 ### Patch Changes

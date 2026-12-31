@@ -3,13 +3,17 @@
 # Re-runs the release gate (build → test) before npm publish. build emits
 # the dist/ that the published artifact ships (tsup + vue-tsc dts).
 #
-# Publish auth: NPM_TOKEN repository secret. Runs only on tag refs.
+# Publish auth: npm trusted publishing (OIDC), no token. Runs only on tag refs.
 name: release
 
 on:
     push:
         tags:
             - "v*.*.*"
+
+permissions:
+    contents: read
+    id-token: write # npm trusted publishing signs in with this; no token
 
 jobs:
     publish:
@@ -20,6 +24,8 @@ jobs:
               with:
                   node-version: 24
                   registry-url: "https://registry.npmjs.org"
+            - name: npm for trusted publishing (11.5.1 or later)
+              run: npm install -g npm@^11.5.1 && npm --version
             - run: npm ci
             - name: build (tsup + vue-tsc type gate)
               run: npm run build
@@ -27,5 +33,3 @@ jobs:
               run: npm run test
             - name: publish
               run: npm publish --access public
-              env:
-                  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
